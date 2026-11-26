@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { getStoredTheme, setTheme, type Theme } from '@/lib/theme';
 import { usePermissions } from '@/lib/permissions';
 import { getApiErrorMessage } from '@/lib/master-data';
+import { actionLabel, entityLabel, type AuditEvent } from '@/lib/audit';
 import { toast } from '@/components/ui/Toast';
 
 const tabs = [
@@ -72,6 +73,7 @@ export default function SettingsPage() {
   const [twoFactorPassword, setTwoFactorPassword] = useState('');
   const [twoFactorBusy, setTwoFactorBusy] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [recentActivity, setRecentActivity] = useState<AuditEvent[]>([]);
 
   useEffect(() => {
     setAppearance((prev) => ({ ...prev, theme: getStoredTheme() }));
@@ -90,6 +92,17 @@ export default function SettingsPage() {
             phone: me.phone ?? '',
           }));
           setTwoFactorEnabled(Boolean(me.totp_enabled));
+          try {
+            const events = await api.getAuditEvents({
+              actor_id: me.id,
+              page_size: 3,
+            });
+            if (!cancelled) {
+              setRecentActivity(Array.isArray(events.items) ? events.items : []);
+            }
+          } catch (activityError) {
+            console.error(activityError);
+          }
         }
       } catch (err) {
         console.error(err);
@@ -766,19 +779,31 @@ export default function SettingsPage() {
                 <div className="pt-6 border-t border-secondary-200">
                   <h3 className="font-medium text-secondary-900 mb-4">פעילות אחרונה</h3>
                   <div className="space-y-2">
-                    {[
-                      { time: 'לפני 5 דקות', action: 'התחברות', ip: '192.168.1.100', device: 'Chrome on Windows' },
-                      { time: 'לפני שעתיים', action: 'צפייה בדשבורד', ip: '192.168.1.100', device: 'Chrome on Windows' },
-                      { time: 'אתמול', action: 'יצירת NCR-1042', ip: '192.168.1.100', device: 'Chrome on Windows' },
-                    ].map((activity, i) => (
-                      <div key={i} className="flex items-center justify-between p-3 bg-secondary-50 rounded-lg">
-                        <div>
-                          <p className="font-medium text-secondary-900">{activity.action}</p>
-                          <p className="text-sm text-secondary-500">{activity.device} • {activity.ip}</p>
+                    {recentActivity.length === 0 ? (
+                      <p className="text-sm text-secondary-500">אין פעילות מתועדת עדיין.</p>
+                    ) : (
+                      recentActivity.map((event) => (
+                        <div
+                          key={event.id}
+                          className="flex items-center justify-between p-3 bg-secondary-50 rounded-lg"
+                        >
+                          <div>
+                            <p className="font-medium text-secondary-900">
+                              {actionLabel(event.action)} — {entityLabel(event.entity_type)}
+                            </p>
+                            <p className="text-sm text-secondary-500" dir="ltr">
+                              {event.ip_address || '—'}
+                            </p>
+                          </div>
+                          <span className="text-xs text-secondary-400">
+                            {new Date(event.created_at).toLocaleString('he-IL', {
+                              dateStyle: 'short',
+                              timeStyle: 'short',
+                            })}
+                          </span>
                         </div>
-                        <span className="text-xs text-secondary-400">{activity.time}</span>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
                 </div>
               </div>

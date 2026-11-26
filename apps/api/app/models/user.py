@@ -60,7 +60,9 @@ class User(Base, IDMixin, TimestampMixin, TenantMixin):
     totp_enabled: Mapped[bool] = mapped_column(
         default=False, server_default="false", nullable=False
     )
-    totp_recovery_codes: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    totp_recovery_codes: Mapped[Optional[list]] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
 
     # Explicit FK to Organization (separate from tenant_id)
     organization_id: Mapped[uuid.UUID] = mapped_column(
