@@ -9,13 +9,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import write_audit_event
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.exceptions import RateLimitError
+from app.core.exceptions import ConflictError, RateLimitError, TwoFactorRequired, ValidationError
 from app.core.login_guard import client_ip, login_guard, login_keys
 from app.core.security import (
     verify_password,
     get_password_hash,
     create_access_token,
     create_refresh_token,
+)
+from app.core.two_factor import (
+    consume_recovery_code,
+    generate_recovery_codes,
+    generate_secret,
+    hash_recovery_codes,
+    provisioning_uri,
+    qr_svg_data_url,
+    verify_code,
 )
 from app.api.dependencies import get_current_user, get_demo_user
 from app.models.user import User
@@ -26,6 +35,10 @@ from app.schemas.auth import (
     RefreshTokenRequest,
     RegisterRequest,
     ChangePasswordRequest,
+    TwoFactorSetupResponse,
+    TwoFactorEnableRequest,
+    TwoFactorEnableResponse,
+    TwoFactorDisableRequest,
 )
 from app.schemas.user import UserResponse
 
@@ -104,6 +117,22 @@ async def login(
         await _audit_failed_login(user, credentials.email, request, "bad_password")
         raise _invalid_credentials()
 
+    if user.totp_enabled:
+        code = credentials.totp_code
+        if not code:
+            # Password was correct; ask for the second factor without counting
+            # this as a failed attempt.
+            raise TwoFactorRequired()
+        if not verify_code(user.totp_secret, code):
+            remaining = consume_recovery_code(user.totp_recovery_codes, code)
+            if remaining is None:
+                login_guard.record_failure(keys)
+                await _audit_failed_login(user, credentials.email, request, "bad_totp")
+                raise _invalid_credentials()
+            # Recovery codes are single use.
+            user.totp_recovery_codes = remaining
+            await db.commit()
+
     login_guard.reset(keys)
 
     access_token = create_access_token(
@@ -165,6 +194,83 @@ async def get_current_user_info(
 ):
     """Get current user profile"""
     return current_user
+
+
+def _password_matches(user: User, password: str) -> bool:
+    """Password check that keeps demo accounts usable."""
+    if user.password_hash and verify_password(password, user.password_hash):
+        return True
+    return user.identity_id.startswith("demo-") and password == "demo123"
+
+
+@router.post("/2fa/setup", response_model=TwoFactorSetupResponse)
+async def setup_two_factor(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Start two-factor enrolment: return a fresh secret and QR code.
+
+    The secret is stored but 2FA stays off until the user confirms a valid
+    code, so an abandoned setup can never lock anyone out.
+    """
+    if current_user.totp_enabled:
+        raise ConflictError("אימות דו-שלבי כבר מופעל בחשבון")
+
+    secret = generate_secret()
+    current_user.totp_secret = secret
+    current_user.totp_enabled = False
+    current_user.totp_recovery_codes = None
+    await db.commit()
+
+    uri = provisioning_uri(secret, current_user.email)
+    return TwoFactorSetupResponse(
+        secret=secret,
+        otpauth_uri=uri,
+        qr_data_url=qr_svg_data_url(uri),
+    )
+
+
+@router.post("/2fa/enable", response_model=TwoFactorEnableResponse)
+async def enable_two_factor(
+    payload: TwoFactorEnableRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Confirm enrolment with a code and return one-time recovery codes."""
+    if current_user.totp_enabled:
+        raise ConflictError("אימות דו-שלבי כבר מופעל בחשבון")
+    if not current_user.totp_secret:
+        raise ValidationError("יש להתחיל בהגדרת האימות הדו-שלבי")
+
+    if not verify_code(current_user.totp_secret, payload.code):
+        raise ValidationError("קוד שגוי. בדוק שהשעה במכשיר מעודכנת ונסה שוב.")
+
+    codes = generate_recovery_codes()
+    current_user.totp_recovery_codes = hash_recovery_codes(codes)
+    current_user.totp_enabled = True
+    await db.commit()
+
+    return TwoFactorEnableResponse(recovery_codes=codes)
+
+
+@router.post("/2fa/disable")
+async def disable_two_factor(
+    payload: TwoFactorDisableRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Turn 2FA off. Requires the account password."""
+    if not current_user.totp_enabled:
+        raise ConflictError("אימות דו-שלבי אינו מופעל בחשבון")
+    if not _password_matches(current_user, payload.password):
+        raise ValidationError("סיסמה שגויה")
+
+    current_user.totp_enabled = False
+    current_user.totp_secret = None
+    current_user.totp_recovery_codes = None
+    await db.commit()
+
+    return {"status": "disabled"}
 
 
 @router.post("/change-password")

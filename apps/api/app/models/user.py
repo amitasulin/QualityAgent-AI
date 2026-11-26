@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, String, Text, ForeignKey, UniqueConstraint, Enum as SQLEnum
+from sqlalchemy import DateTime, String, Text, ForeignKey, UniqueConstraint, JSON, Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, IDMixin, TimestampMixin, TenantMixin
@@ -52,6 +52,15 @@ class User(Base, IDMixin, TimestampMixin, TenantMixin):
     password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Two-factor authentication (TOTP). The secret exists as soon as setup
+    # starts; ``totp_enabled`` only flips after the user proves possession by
+    # entering a valid code.
+    totp_secret: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    totp_enabled: Mapped[bool] = mapped_column(
+        default=False, server_default="false", nullable=False
+    )
+    totp_recovery_codes: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
 
     # Explicit FK to Organization (separate from tenant_id)
     organization_id: Mapped[uuid.UUID] = mapped_column(

@@ -65,6 +65,18 @@ class AuthenticationError(AppException):
         )
 
 
+class TwoFactorRequired(AppException):
+    """Password is correct but the account needs a second factor."""
+
+    def __init__(self):
+        super().__init__(
+            message="נדרש קוד אימות דו-שלבי. הזן קוד מהאפליקציה.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            code="TOTP_REQUIRED",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
 class RateLimitError(AppException):
     """Too many attempts; the caller should retry after the given delay."""
 

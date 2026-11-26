@@ -62,6 +62,16 @@ export default function SettingsPage() {
   });
   const { isManager } = usePermissions();
   const [backupLoading, setBackupLoading] = useState(false);
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  const [twoFactorSetup, setTwoFactorSetup] = useState<{
+    secret: string;
+    otpauth_uri: string;
+    qr_data_url: string;
+  } | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [twoFactorPassword, setTwoFactorPassword] = useState('');
+  const [twoFactorBusy, setTwoFactorBusy] = useState(false);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
 
   useEffect(() => {
     setAppearance((prev) => ({ ...prev, theme: getStoredTheme() }));
@@ -79,6 +89,7 @@ export default function SettingsPage() {
             email: me.email ?? prev.email,
             phone: me.phone ?? '',
           }));
+          setTwoFactorEnabled(Boolean(me.totp_enabled));
         }
       } catch (err) {
         console.error(err);
@@ -151,6 +162,68 @@ export default function SettingsPage() {
       toast.error(getApiErrorMessage(err, 'שגיאה בהורדת הגיבוי'));
     } finally {
       setBackupLoading(false);
+    }
+  };
+
+  const handleStartTwoFactor = async () => {
+    setTwoFactorBusy(true);
+    setRecoveryCodes(null);
+    try {
+      const setup = await api.setupTwoFactor();
+      setTwoFactorSetup(setup);
+      setTwoFactorCode('');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'שגיאה בהתחלת הגדרת האימות'));
+    } finally {
+      setTwoFactorBusy(false);
+    }
+  };
+
+  const handleEnableTwoFactor = async () => {
+    if (twoFactorCode.replace(/\s/g, '').length !== 6) {
+      toast.error('יש להזין קוד בן 6 ספרות');
+      return;
+    }
+    setTwoFactorBusy(true);
+    try {
+      const result = await api.enableTwoFactor(twoFactorCode);
+      setRecoveryCodes(result.recovery_codes);
+      setTwoFactorEnabled(true);
+      setTwoFactorSetup(null);
+      setTwoFactorCode('');
+      toast.success('אימות דו-שלבי הופעל. שמור את קודי הגיבוי במקום בטוח.');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'קוד שגוי או שההגדרה נכשלה'));
+    } finally {
+      setTwoFactorBusy(false);
+    }
+  };
+
+  const handleDisableTwoFactor = async () => {
+    if (!twoFactorPassword) {
+      toast.error('יש להזין סיסמה כדי לכבות את האימות');
+      return;
+    }
+    setTwoFactorBusy(true);
+    try {
+      await api.disableTwoFactor(twoFactorPassword);
+      setTwoFactorEnabled(false);
+      setTwoFactorPassword('');
+      setRecoveryCodes(null);
+      toast.success('אימות דו-שלבי כובה');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'כיבוי האימות נכשל'));
+    } finally {
+      setTwoFactorBusy(false);
+    }
+  };
+
+  const copyText = async (text: string, message: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(message);
+    } catch {
+      toast.error('ההעתקה נכשלה. העתק ידנית.');
     }
   };
 
@@ -572,16 +645,122 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="pt-6 border-t border-secondary-200">
-                  <h3 className="font-medium text-secondary-900 mb-4">אימות דו-שלבי (2FA)</h3>
-                  <div className="p-4 bg-secondary-50 rounded-lg">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="font-medium text-secondary-900">אימות דו-שלבי מופעל</p>
-                        <p className="text-sm text-secondary-500">הוסף שכבת אבטחה נוספת לחשבון שלך</p>
-                      </div>
-                      <Badge variant="secondary">בפיתוח</Badge>
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <h3 className="font-medium text-secondary-900">אימות דו-שלבי (2FA)</h3>
+                      <p className="text-sm text-secondary-500 mt-1">
+                        שכבת אבטחה נוספת: בנוסף לסיסמה, תידרש להזין קוד מאפליקציית אימות.
+                      </p>
                     </div>
+                    <Badge variant={twoFactorEnabled ? 'success' : 'secondary'}>
+                      {twoFactorEnabled ? 'מופעל' : 'כבוי'}
+                    </Badge>
                   </div>
+
+                  {recoveryCodes && (
+                    <div className="mt-4 p-4 rounded-lg border border-warning-200 bg-warning-50">
+                      <p className="text-sm font-medium text-secondary-900">
+                        קודי גיבוי חד-פעמיים — יוצגו רק פעם אחת
+                      </p>
+                      <p className="text-xs text-secondary-600 mt-1">
+                        שמור אותם במקום בטוח. כל קוד משמש לכניסה אחת אם אין לך גישה לאפליקציה.
+                      </p>
+                      <div className="mt-3 grid grid-cols-2 gap-2 font-mono text-sm" dir="ltr">
+                        {recoveryCodes.map((code) => (
+                          <span key={code} className="rounded bg-white px-2 py-1 border border-secondary-200">
+                            {code}
+                          </span>
+                        ))}
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="mt-3"
+                        onClick={() => copyText(recoveryCodes.join('\n'), 'קודי הגיבוי הועתקו')}
+                      >
+                        העתק את כל הקודים
+                      </Button>
+                    </div>
+                  )}
+
+                  {twoFactorEnabled ? (
+                    <div className="mt-4 max-w-sm space-y-3">
+                      <Input
+                        label="סיסמה לאישור הכיבוי"
+                        type="password"
+                        value={twoFactorPassword}
+                        onChange={(e) => setTwoFactorPassword(e.target.value)}
+                        placeholder="הכנס סיסמה"
+                      />
+                      <Button
+                        variant="danger"
+                        onClick={handleDisableTwoFactor}
+                        loading={twoFactorBusy}
+                      >
+                        כיבוי אימות דו-שלבי
+                      </Button>
+                    </div>
+                  ) : twoFactorSetup ? (
+                    <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                      <div className="space-y-2">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={twoFactorSetup.qr_data_url}
+                          alt="קוד QR להוספת החשבון לאפליקציית האימות"
+                          className="h-44 w-44 rounded-lg border border-secondary-200 bg-white p-2"
+                        />
+                        <p className="text-xs text-secondary-500">
+                          סרוק עם Google Authenticator, Microsoft Authenticator או 1Password.
+                        </p>
+                      </div>
+                      <div className="space-y-3">
+                        <div>
+                          <p className="text-sm text-secondary-600">או הזן ידנית את המפתח:</p>
+                          <code className="mt-1 block rounded bg-secondary-100 px-2 py-1 text-sm" dir="ltr">
+                            {twoFactorSetup.secret}
+                          </code>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="mt-1"
+                            onClick={() => copyText(twoFactorSetup.secret, 'המפתח הועתק')}
+                          >
+                            העתק מפתח
+                          </Button>
+                        </div>
+                        <Input
+                          label="קוד בן 6 ספרות"
+                          inputMode="numeric"
+                          value={twoFactorCode}
+                          onChange={(e) => setTwoFactorCode(e.target.value)}
+                          placeholder="123456"
+                        />
+                        <div className="flex gap-2">
+                          <Button onClick={handleEnableTwoFactor} loading={twoFactorBusy}>
+                            הפעל אימות
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            onClick={() => {
+                              setTwoFactorSetup(null);
+                              setTwoFactorCode('');
+                            }}
+                          >
+                            ביטול
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      className="mt-4"
+                      onClick={handleStartTwoFactor}
+                      loading={twoFactorBusy}
+                    >
+                      הפעל אימות דו-שלבי
+                    </Button>
+                  )}
                 </div>
 
                 <div className="pt-6 border-t border-secondary-200">

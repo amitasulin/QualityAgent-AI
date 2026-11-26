@@ -144,10 +144,30 @@ class ApiClient {
   }
 
   // Auth
-  async login(email: string, password: string) {
-    const response = await this.client.post('/auth/login', { email, password });
+  async login(email: string, password: string, totpCode?: string) {
+    const response = await this.client.post('/auth/login', {
+      email,
+      password,
+      ...(totpCode ? { totp_code: totpCode } : {}),
+    });
     const { access_token, refresh_token } = response.data;
     setAuthCookies(access_token, refresh_token);
+    return response.data;
+  }
+
+  // Two-factor authentication (TOTP)
+  async setupTwoFactor() {
+    const response = await this.client.post('/auth/2fa/setup');
+    return response.data as { secret: string; otpauth_uri: string; qr_data_url: string };
+  }
+
+  async enableTwoFactor(code: string) {
+    const response = await this.client.post('/auth/2fa/enable', { code });
+    return response.data as { recovery_codes: string[] };
+  }
+
+  async disableTwoFactor(password: string) {
+    const response = await this.client.post('/auth/2fa/disable', { password });
     return response.data;
   }
 

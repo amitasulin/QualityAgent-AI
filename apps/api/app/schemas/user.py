@@ -45,6 +45,7 @@ class UserResponse(UserBase, TimestampSchema):
     identity_id: str
     last_login_at: Optional[datetime] = None
     avatar_url: Optional[str] = None
+    totp_enabled: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 

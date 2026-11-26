@@ -59,6 +59,9 @@ export const ACTION_LABELS: Record<string, string> = {
   create_recommendation: 'יצירת המלצה',
   login_failed: 'ניסיון התחברות כושל',
   export: 'ייצוא גיבוי',
+  '2fa_setup': 'התחלת הגדרת 2FA',
+  '2fa_enable': 'הפעלת 2FA',
+  '2fa_disable': 'כיבוי 2FA',
 };
 
 export const ACTION_TONES: Record<
@@ -89,6 +92,9 @@ export const ACTION_TONES: Record<
   create_recommendation: 'primary',
   login_failed: 'danger',
   export: 'primary',
+  '2fa_setup': 'secondary',
+  '2fa_enable': 'success',
+  '2fa_disable': 'warning',
 };
 
 export const ENTITY_OPTIONS = Object.entries(ENTITY_LABELS).map(([value, label]) => ({

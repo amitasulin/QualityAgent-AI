@@ -67,6 +67,9 @@ ACTION_ALIASES = {
     "run": "run",
     "runs": "run",
     "change-password": "change_password",
+    "setup": "2fa_setup",
+    "enable": "2fa_enable",
+    "disable": "2fa_disable",
 }
 
 UUID_RE = re.compile(

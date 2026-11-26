@@ -23,6 +23,27 @@ class TokenData(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=1)
+    totp_code: Optional[str] = Field(
+        None, max_length=32, description="Six-digit authenticator code or a recovery code"
+    )
+
+
+class TwoFactorSetupResponse(BaseModel):
+    secret: str
+    otpauth_uri: str
+    qr_data_url: str
+
+
+class TwoFactorEnableRequest(BaseModel):
+    code: str = Field(..., min_length=6, max_length=6)
+
+
+class TwoFactorEnableResponse(BaseModel):
+    recovery_codes: list[str]
+
+
+class TwoFactorDisableRequest(BaseModel):
+    password: str = Field(..., min_length=1)
 
 
 class RefreshTokenRequest(BaseModel):

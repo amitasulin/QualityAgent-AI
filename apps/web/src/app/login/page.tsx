@@ -23,6 +23,8 @@ function LoginContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [demoLoading, setDemoLoading] = useState(false);
+  const [totpRequired, setTotpRequired] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,14 +32,22 @@ function LoginContent() {
     setError('');
 
     try {
-      const data = await api.login(email, password);
+      const data = await api.login(email, password, totpRequired ? totpCode : undefined);
       const userData = await api.getMeProfile();
       setAuth(userData, data.access_token, data.refresh_token);
       router.push(callbackUrl);
       router.refresh();
     } catch (err: unknown) {
-      const axiosError = err as { response?: { data?: { error?: { message?: string } } } };
-      setError(axiosError.response?.data?.error?.message || 'שגיאה בהתחברות. בדוק את הפרטים.');
+      const axiosError = err as {
+        response?: { data?: { error?: { code?: string; message?: string } } };
+      };
+      const apiError = axiosError.response?.data?.error;
+      if (apiError?.code === 'TOTP_REQUIRED') {
+        setTotpRequired(true);
+        setError('');
+        return;
+      }
+      setError(apiError?.message || 'שגיאה בהתחברות. בדוק את הפרטים.');
     } finally {
       setLoading(false);
     }
@@ -118,9 +128,38 @@ function LoginContent() {
                 </button>
               </div>
 
+              {totpRequired && (
+                <div className="space-y-1">
+                  <Input
+                    label="קוד אימות דו-שלבי"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    required
+                    placeholder="123456"
+                  />
+                  <p className="text-xs text-secondary-500">
+                    הזן קוד בן 6 ספרות מאפליקציית האימות, או קוד גיבוי.
+                  </p>
+                  <button
+                    type="button"
+                    className="text-xs text-primary-600 hover:underline"
+                    onClick={() => {
+                      setTotpRequired(false);
+                      setTotpCode('');
+                      setError('');
+                    }}
+                  >
+                    חזור לכניסה עם סיסמה בלבד
+                  </button>
+                </div>
+              )}
+
               <Button type="submit" className="w-full" loading={loading}>
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                התחבר
+                {totpRequired ? 'אימות והתחברות' : 'התחבר'}
               </Button>
             </form>
 
