@@ -59,6 +59,14 @@ def decode_token(token: str) -> dict:
         return {}
 
 
+def token_version_matches(payload: dict, current_version: int) -> bool:
+    """True when the token was issued for the user's current token version."""
+    try:
+        return int(payload.get("ver", 0)) == int(current_version or 0)
+    except (TypeError, ValueError):
+        return False
+
+
 def verify_token(token: str, token_type: str = "access") -> Optional[dict]:
     payload = decode_token(token)
     if not payload:

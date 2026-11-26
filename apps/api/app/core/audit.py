@@ -70,6 +70,7 @@ ACTION_ALIASES = {
     "setup": "2fa_setup",
     "enable": "2fa_enable",
     "disable": "2fa_disable",
+    "logout-all": "logout_all",
 }
 
 UUID_RE = re.compile(

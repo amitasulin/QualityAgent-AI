@@ -62,6 +62,7 @@ export const ACTION_LABELS: Record<string, string> = {
   '2fa_setup': 'התחלת הגדרת 2FA',
   '2fa_enable': 'הפעלת 2FA',
   '2fa_disable': 'כיבוי 2FA',
+  logout_all: 'ניתוק כל המכשירים',
 };
 
 export const ACTION_TONES: Record<
@@ -95,6 +96,7 @@ export const ACTION_TONES: Record<
   '2fa_setup': 'secondary',
   '2fa_enable': 'success',
   '2fa_disable': 'warning',
+  logout_all: 'warning',
 };
 
 export const ENTITY_OPTIONS = Object.entries(ENTITY_LABELS).map(([value, label]) => ({

@@ -16,6 +16,7 @@ from app.core.security import (
     get_password_hash,
     create_access_token,
     create_refresh_token,
+    token_version_matches,
 )
 from app.core.two_factor import (
     consume_recovery_code,
@@ -136,10 +137,19 @@ async def login(
     login_guard.reset(keys)
 
     access_token = create_access_token(
-        data={"sub": str(user.id), "tenant_id": str(user.tenant_id), "role": user.role.value}
+        data={
+            "sub": str(user.id),
+            "tenant_id": str(user.tenant_id),
+            "role": user.role.value,
+            "ver": user.token_version,
+        }
     )
     refresh_token = create_refresh_token(
-        data={"sub": str(user.id), "tenant_id": str(user.tenant_id)}
+        data={
+            "sub": str(user.id),
+            "tenant_id": str(user.tenant_id),
+            "ver": user.token_version,
+        }
     )
 
     return Token(
@@ -174,11 +184,26 @@ async def refresh_token(
             detail="User not found or inactive",
         )
 
+    if not token_version_matches(payload, user.token_version):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session revoked",
+        )
+
     access_token = create_access_token(
-        data={"sub": str(user.id), "tenant_id": str(user.tenant_id), "role": user.role.value}
+        data={
+            "sub": str(user.id),
+            "tenant_id": str(user.tenant_id),
+            "role": user.role.value,
+            "ver": user.token_version,
+        }
     )
     new_refresh_token = create_refresh_token(
-        data={"sub": str(user.id), "tenant_id": str(user.tenant_id)}
+        data={
+            "sub": str(user.id),
+            "tenant_id": str(user.tenant_id),
+            "ver": user.token_version,
+        }
     )
 
     return Token(
@@ -293,8 +318,20 @@ async def change_password(
         )
 
     current_user.password_hash = get_password_hash(payload.new_password)
-    await db.flush()
-    return {"message": "Password updated"}
+    current_user.token_version = (current_user.token_version or 0) + 1
+    await db.commit()
+    return {"message": "Password updated", "sessions_revoked": True}
+
+
+@router.post("/logout-all")
+async def logout_all(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Revoke every access and refresh token issued to this account."""
+    current_user.token_version = (current_user.token_version or 0) + 1
+    await db.commit()
+    return {"status": "revoked"}
 
 
 @router.api_route("/demo-login", methods=["GET", "POST"], response_model=Token)
@@ -315,10 +352,19 @@ async def demo_login(
     user = await get_demo_user(db)
 
     access_token = create_access_token(
-        data={"sub": str(user.id), "tenant_id": str(user.tenant_id), "role": user.role.value}
+        data={
+            "sub": str(user.id),
+            "tenant_id": str(user.tenant_id),
+            "role": user.role.value,
+            "ver": user.token_version,
+        }
     )
     refresh_token = create_refresh_token(
-        data={"sub": str(user.id), "tenant_id": str(user.tenant_id)}
+        data={
+            "sub": str(user.id),
+            "tenant_id": str(user.tenant_id),
+            "ver": user.token_version,
+        }
     )
 
     return Token(

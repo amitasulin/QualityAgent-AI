@@ -247,6 +247,12 @@ class ApiClient {
     return response.data;
   }
 
+  /** Revoke every session of the current account. */
+  async logoutAll() {
+    const response = await this.client.post('/auth/logout-all');
+    return response.data;
+  }
+
   // Products
   async getProducts(params?: Record<string, unknown>) {
     const response = await this.client.get('/products', { params });

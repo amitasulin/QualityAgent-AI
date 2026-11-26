@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.security import verify_token
+from app.core.security import token_version_matches, verify_token
 from app.models.user import User
 from app.models.organization import Organization
 
@@ -41,6 +41,9 @@ async def get_current_user(
     user = result.scalar_one_or_none()
 
     if not user or not user.is_active:
+        raise credentials_exception
+
+    if not token_version_matches(payload, user.token_version):
         raise credentials_exception
 
     return user

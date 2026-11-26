@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   User,
   Building,
@@ -41,7 +42,8 @@ const tabs = [
 ];
 
 export default function SettingsPage() {
-  const { user, setUser } = useAuthStore();
+  const { user, setUser, logout } = useAuthStore();
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState('profile');
   const [saving, setSaving] = useState(false);
   const [profileData, setProfileData] = useState({
@@ -57,6 +59,7 @@ export default function SettingsPage() {
     confirm_password: '',
   });
   const [passwordSaving, setPasswordSaving] = useState(false);
+  const [logoutAllBusy, setLogoutAllBusy] = useState(false);
   const [appearance, setAppearance] = useState<{ theme: Theme; density: string }>({
     theme: 'system',
     density: 'comfortable',
@@ -152,12 +155,29 @@ export default function SettingsPage() {
         new_password: passwords.new_password,
       });
       setPasswords({ current_password: '', new_password: '', confirm_password: '' });
-      alert('הסיסמה עודכנה בהצלחה');
+      toast.success('הסיסמה עודכנה. יש להתחבר מחדש.');
+      logout();
+      router.push('/login');
     } catch (err) {
       console.error(err);
-      alert('שגיאה בעדכון הסיסמה - בדוק שהסיסמה הנוכחית נכונה');
+      toast.error('שגיאה בעדכון הסיסמה - בדוק שהסיסמה הנוכחית נכונה');
     } finally {
       setPasswordSaving(false);
+    }
+  };
+
+  const handleLogoutAll = async () => {
+    if (!window.confirm('לנתק את כל המכשירים? תצטרך להתחבר מחדש בכל מקום.')) return;
+    setLogoutAllBusy(true);
+    try {
+      await api.logoutAll();
+      toast.success('כל הסשנים נותקו');
+      logout();
+      router.push('/login');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'ניתוק הסשנים נכשל'));
+    } finally {
+      setLogoutAllBusy(false);
     }
   };
 
@@ -654,6 +674,21 @@ export default function SettingsPage() {
                   />
                   <Button variant="primary" className="mt-4" onClick={handleChangePassword} loading={passwordSaving}>
                     עדכן סיסמה
+                  </Button>
+                </div>
+
+                <div className="pt-6 border-t border-secondary-200">
+                  <h3 className="font-medium text-secondary-900">סשנים ומכשירים</h3>
+                  <p className="text-sm text-secondary-500 mt-1">
+                    שינוי סיסמה מנתק אוטומטית כל מכשיר. אפשר גם לנתק עכשיו את כל הסשנים הפעילים.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    className="mt-3"
+                    onClick={handleLogoutAll}
+                    loading={logoutAllBusy}
+                  >
+                    נתק את כל המכשירים
                   </Button>
                 </div>
 

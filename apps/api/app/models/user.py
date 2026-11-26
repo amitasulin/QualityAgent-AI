@@ -64,6 +64,11 @@ class User(Base, IDMixin, TimestampMixin, TenantMixin):
         JSON(none_as_null=True), nullable=True
     )
 
+    # Incremented to revoke every access and refresh token issued so far.
+    token_version: Mapped[int] = mapped_column(
+        default=0, server_default="0", nullable=False
+    )
+
     # Explicit FK to Organization (separate from tenant_id)
     organization_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("organizations.id", ondelete="CASCADE"),
