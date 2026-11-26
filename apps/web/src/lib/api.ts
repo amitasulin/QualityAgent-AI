@@ -635,6 +635,24 @@ class ApiClient {
     const response = await this.client.get('/audit-events', { params });
     return response.data;
   }
+
+  /** Download a complete backup of the current organization (data + files). */
+  async downloadOrganizationBackup() {
+    const response = await this.client.get('/organizations/export/backup', {
+      responseType: 'blob',
+      timeout: 120000,
+    });
+    const blob = new Blob([response.data], { type: 'application/zip' });
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `qualityagent-backup-${stamp}.zip`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  }
 }
 
 export const api = new ApiClient();

@@ -1,12 +1,15 @@
 """Organization routes"""
+import logging
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import write_audit_event
 from app.core.database import get_db
+from app.core.login_guard import client_ip
 from app.api.dependencies import get_current_user, get_current_tenant, require_role
 from app.models.organization import Organization, OrganizationStatus
 from app.models.user import User
@@ -17,8 +20,10 @@ from app.schemas.organization import (
     OrganizationListResponse,
 )
 from app.schemas.base import PaginationParams
+from app.services.export import backup_filename, build_organization_archive
 
 router = APIRouter()
+logger = logging.getLogger("qualityagent.organizations")
 
 
 @router.post("", response_model=OrganizationResponse, status_code=status.HTTP_201_CREATED)
@@ -64,6 +69,44 @@ async def list_organizations(
         total=total,
         page=pagination.page,
         page_size=pagination.page_size,
+    )
+
+
+@router.get("/export/backup")
+async def export_organization_backup(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    tenant: Organization = Depends(get_current_tenant),
+    current_user: User = Depends(require_role("admin", "quality_manager")),
+):
+    """Download a complete backup of the current organization (data + files)."""
+    archive = await build_organization_archive(db, tenant)
+    filename = backup_filename()
+
+    try:
+        await write_audit_event(
+            tenant_id=tenant.id,
+            user_id=current_user.id,
+            action="export",
+            entity_type="organization",
+            entity_id=tenant.id,
+            method="GET",
+            path=request.url.path,
+            status_code=status.HTTP_200_OK,
+            ip_address=client_ip(request),
+            user_agent=(request.headers.get("user-agent") or "")[:1000] or None,
+            details={"filename": filename, "bytes": len(archive)},
+        )
+    except Exception:
+        logger.exception("Failed to audit an organization backup export")
+
+    return Response(
+        content=archive,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Length": str(len(archive)),
+        },
     )
 
 

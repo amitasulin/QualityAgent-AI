@@ -58,6 +58,7 @@ export const ACTION_LABELS: Record<string, string> = {
   assign: 'הקצאה',
   create_recommendation: 'יצירת המלצה',
   login_failed: 'ניסיון התחברות כושל',
+  export: 'ייצוא גיבוי',
 };
 
 export const ACTION_TONES: Record<
@@ -87,6 +88,7 @@ export const ACTION_TONES: Record<
   assign: 'primary',
   create_recommendation: 'primary',
   login_failed: 'danger',
+  export: 'primary',
 };
 
 export const ENTITY_OPTIONS = Object.entries(ENTITY_LABELS).map(([value, label]) => ({

@@ -12,6 +12,7 @@ import {
   Save,
   Loader2,
   Settings2,
+  Download,
 } from 'lucide-react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { Card, CardHeader, CardTitle, CardBody, CardFooter } from '@/components/ui/Card';
@@ -24,6 +25,9 @@ import { useAuthStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { getStoredTheme, setTheme, type Theme } from '@/lib/theme';
+import { usePermissions } from '@/lib/permissions';
+import { getApiErrorMessage } from '@/lib/master-data';
+import { toast } from '@/components/ui/Toast';
 
 const tabs = [
   { id: 'profile', label: 'פרופיל', icon: User },
@@ -56,6 +60,8 @@ export default function SettingsPage() {
     theme: 'system',
     density: 'comfortable',
   });
+  const { isManager } = usePermissions();
+  const [backupLoading, setBackupLoading] = useState(false);
 
   useEffect(() => {
     setAppearance((prev) => ({ ...prev, theme: getStoredTheme() }));
@@ -134,6 +140,18 @@ export default function SettingsPage() {
   const handleThemeChange = (mode: Theme) => {
     setAppearance((prev) => ({ ...prev, theme: mode }));
     setTheme(mode);
+  };
+
+  const handleBackup = async () => {
+    setBackupLoading(true);
+    try {
+      await api.downloadOrganizationBackup();
+      toast.success('הגיבוי הורד בהצלחה');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'שגיאה בהורדת הגיבוי'));
+    } finally {
+      setBackupLoading(false);
+    }
   };
 
   const handleSaveAppearance = () => {
@@ -254,38 +272,73 @@ export default function SettingsPage() {
         )}
 
         {activeTab === 'organization' && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Building className="h-5 w-5" />
-                הגדרות ארגון
-              </CardTitle>
-            </CardHeader>
-            <CardBody>
-              <div className="space-y-4 max-w-2xl">
-                <div className="p-4 bg-secondary-50 rounded-lg">
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Building className="h-5 w-5" />
+                  הגדרות ארגון
+                </CardTitle>
+              </CardHeader>
+              <CardBody>
+                <div className="space-y-4 max-w-2xl">
+                  <div className="p-4 bg-secondary-50 rounded-lg">
+                    <p className="text-sm text-secondary-600">
+                      הגדרות ארגון זמינות למנהלי מערכת בלבד. פנה למנהל המערכת שלך לשינויים.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <Input label="שם הארגון" value="מפעל הדגמה - פלסטיק עמית" disabled />
+                    <Input label="תעשייה" value="פלסטיק" disabled />
+                    <Input label="אזור זמן" value="Asia/Jerusalem" disabled />
+                    <Select
+                      label="סטטוס"
+                      value="active"
+                      disabled
+                      options={[
+                        { value: 'active', label: 'פעיל' },
+                        { value: 'inactive', label: 'לא פעיל' },
+                        { value: 'trial', label: 'ניסיון' },
+                      ]}
+                    />
+                  </div>
+                </div>
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Database className="h-5 w-5" />
+                  גיבוי וייצוא נתונים
+                </CardTitle>
+              </CardHeader>
+              <CardBody>
+                <div className="space-y-4 max-w-2xl">
                   <p className="text-sm text-secondary-600">
-                    הגדרות ארגון זמינות למנהלי מערכת בלבד. פנה למנהל המערכת שלך לשינויים.
+                    הורדת קובץ ZIP אחד הכולל את כל נתוני הארגון (חריגות, CAPA, מסמכים, משימות,
+                    בדיקות, תלונות וכו׳) ואת כל הקבצים שהועלו. הקובץ מתאים לגיבוי עצמאי
+                    ולהעברה לסביבה אחרת. סיסמאות אינן נכללות מטעמי אבטחה.
                   </p>
+                  <div className="p-4 bg-secondary-50 rounded-lg text-sm text-secondary-600 space-y-1">
+                    <p>• הקובץ כולל <span className="font-medium">metadata.json</span> עם מספר הרשומות בכל טבלה.</p>
+                    <p>• הנתונים עצמם בקובצי <span className="font-medium">data/*.json</span>, הקבצים תחת <span className="font-medium">files/</span>.</p>
+                    <p>• כל הורדה נרשמת ביומן הפעולות.</p>
+                  </div>
+                  {isManager ? (
+                    <Button variant="primary" onClick={handleBackup} loading={backupLoading}>
+                      <Download className="h-4 w-4" />
+                      הורדת גיבוי מלא
+                    </Button>
+                  ) : (
+                    <p className="text-sm text-secondary-500">
+                      הורדת גיבוי זמינה למנהלי מערכת ולאחראי איכות בלבד.
+                    </p>
+                  )}
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <Input label="שם הארגון" value="מפעל הדגמה - פלסטיק עמית" disabled />
-                  <Input label="תעשייה" value="פלסטיק" disabled />
-                  <Input label="אזור זמן" value="Asia/Jerusalem" disabled />
-                  <Select
-                    label="סטטוס"
-                    value="active"
-                    disabled
-                    options={[
-                      { value: 'active', label: 'פעיל' },
-                      { value: 'inactive', label: 'לא פעיל' },
-                      { value: 'trial', label: 'ניסיון' },
-                    ]}
-                  />
-                </div>
-              </div>
-            </CardBody>
-          </Card>
+              </CardBody>
+            </Card>
+          </div>
         )}
 
         {activeTab === 'permissions' && (
