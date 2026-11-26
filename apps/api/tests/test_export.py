@@ -9,6 +9,7 @@ from app.services.export import (
     CHILD_TABLES,
     EXCLUDED_COLUMNS,
     _json_value,
+    _order_column,
     _row_to_dict,
     _tenant_tables,
     backup_filename,
@@ -73,3 +74,13 @@ def test_row_to_dict_drops_secrets_and_binary_content():
 def test_backup_filename_is_stable_and_ascii():
     name = backup_filename(datetime(2026, 11, 16, 9, 5, tzinfo=timezone.utc))
     assert name == "qualityagent-backup-20261116-0905.zip"
+
+
+def test_order_column_never_evaluates_sql_expressions():
+    """Regression: ``column or column`` raises on SQLAlchemy clause objects."""
+    for table in _tenant_tables():
+        column = _order_column(table)
+        assert column is None or column.name in {"created_at", "id"}
+    for name in CHILD_TABLES:
+        column = _order_column(Base.metadata.tables[name])
+        assert column is None or column.name in {"created_at", "id"}

@@ -93,9 +93,17 @@ def _tenant_tables() -> list:
     ]
 
 
+def _order_column(table):
+    """Pick a stable ordering column without evaluating SQL expressions."""
+    column = table.c.get("created_at")
+    if column is None:
+        column = table.c.get("id")
+    return column
+
+
 async def _fetch_tenant_rows(db: AsyncSession, table, tenant_id: uuid.UUID) -> list:
     stmt = select(table).where(table.c.tenant_id == tenant_id)
-    order_column = table.c.get("created_at") or table.c.get("id")
+    order_column = _order_column(table)
     if order_column is not None:
         stmt = stmt.order_by(order_column)
     result = await db.execute(stmt)
@@ -112,7 +120,7 @@ async def _fetch_child_rows(
     parent = Base.metadata.tables[parent_name]
     parent_ids = select(parent.c.id).where(parent.c.tenant_id == tenant_id)
     stmt = select(table).where(table.c[foreign_key].in_(parent_ids))
-    order_column = table.c.get("created_at") or table.c.get("id")
+    order_column = _order_column(table)
     if order_column is not None:
         stmt = stmt.order_by(order_column)
     result = await db.execute(stmt)
