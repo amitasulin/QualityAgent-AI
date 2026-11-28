@@ -27,6 +27,7 @@ interface SystemAlert {
   href: string;
   due_date: string;
   days: number;
+  age_days?: number;
   severity: 'danger' | 'warning';
 }
 
@@ -185,9 +186,11 @@ export function Header() {
                             )}
                           >
                             {alert.subtitle} ·{' '}
-                            {alert.days < 0
-                              ? `באיחור ${Math.abs(alert.days)} ימים`
-                              : `בעוד ${alert.days} ימים`}
+                            {alert.kind === 'ncr'
+                              ? `פתוחה ${alert.age_days ?? Math.abs(alert.days)} ימים`
+                              : alert.days < 0
+                                ? `באיחור ${Math.abs(alert.days)} ימים`
+                                : `בעוד ${alert.days} ימים`}
                           </p>
                         </Link>
                       ))}

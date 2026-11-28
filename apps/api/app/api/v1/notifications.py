@@ -13,12 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import get_current_tenant, get_current_user
 from app.core.database import get_db
 from app.models.corrective_action import CAPAStatus, CorrectiveAction
+from app.models.nonconformity import NCRStatus, Nonconformity
 from app.models.task import Task, TaskStatus
 from app.models.user import User
 
 router = APIRouter()
 
 DUE_SOON_DAYS = 7
+NCR_STALE_DAYS = 30
 MAX_ITEMS = 20
 
 CLOSED_CAPA = [CAPAStatus.COMPLETED, CAPAStatus.REJECTED]
@@ -35,6 +37,14 @@ def classify_due(
     if days <= soon_days:
         return "due_soon", days
     return None
+
+
+def stale_days(
+    detected: date, today: date, threshold: int = NCR_STALE_DAYS
+) -> Optional[int]:
+    """Age in days when an open nonconformity crossed the stale threshold."""
+    age = (today - detected).days
+    return age if age >= threshold else None
 
 
 @router.get("")
@@ -97,6 +107,32 @@ async def list_notifications(
                 "due_date": task.due_date.date().isoformat(),
                 "days": days,
                 "severity": "danger" if state == "overdue" else "warning",
+            }
+        )
+
+    ncrs = (
+        await db.execute(
+            select(Nonconformity).where(
+                Nonconformity.tenant_id == tenant.id,
+                Nonconformity.status != NCRStatus.CLOSED,
+            )
+        )
+    ).scalars().all()
+    for ncr in ncrs:
+        age = stale_days(ncr.detected_at.date(), today)
+        if age is None:
+            continue
+        items.append(
+            {
+                "id": str(ncr.id),
+                "kind": "ncr",
+                "title": f"{ncr.number} — {ncr.title}",
+                "subtitle": "אי התאמה",
+                "href": f"/nonconformities/{ncr.id}",
+                "due_date": ncr.detected_at.date().isoformat(),
+                "days": -age,
+                "age_days": age,
+                "severity": "danger",
             }
         )
 
