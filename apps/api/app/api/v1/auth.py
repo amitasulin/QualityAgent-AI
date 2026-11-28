@@ -1,6 +1,6 @@
 """Authentication routes"""
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -135,6 +135,7 @@ async def login(
             await db.commit()
 
     login_guard.reset(keys)
+    user.last_login_at = datetime.now(timezone.utc)
 
     access_token = create_access_token(
         data={
@@ -350,6 +351,7 @@ async def demo_login(
         )
 
     user = await get_demo_user(db)
+    user.last_login_at = datetime.now(timezone.utc)
 
     access_token = create_access_token(
         data={

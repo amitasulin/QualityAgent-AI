@@ -605,8 +605,8 @@ export default function SettingsPage() {
                 {[
                   { name: 'ERP System', status: 'disconnected', desc: 'התחברות למערכת ERP ליבוא נתוני ייצור והזמנות' },
                   { name: 'MES System', status: 'disconnected', desc: 'חיבור לרצפת ייצור לקריאת נתוני מכונות ובדיקות' },
-                  { name: 'Email (SMTP)', status: 'connected', desc: 'שליחת התראות ודוחות אוטומטיים' },
-                  { name: 'File Storage (S3)', status: 'connected', desc: 'אחסון מסמכים, תמונות וראיות' },
+                  { name: 'Email (SMTP)', status: 'disconnected', desc: 'שליחת התראות ודוחות אוטומטיים — יופעל לאחר חיבור ספק אימייל' },
+                  { name: 'File Storage (Postgres)', status: 'connected', desc: 'אחסון מובנה במסד הנתונים — ללא צורך בשירות חיצוני' },
                   { name: 'Active Directory / SSO', status: 'disconnected', desc: 'אימות משתמשים ארגוני' },
                 ].map((integration) => (
                   <div key={integration.name} className="flex items-center justify-between p-4 border border-secondary-200 rounded-lg">

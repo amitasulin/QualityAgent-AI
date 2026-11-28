@@ -357,6 +357,14 @@ export default function UsersPage() {
                                     <Mail className="h-3 w-3" />
                                     {item.email}
                                   </p>
+                                  <p className="mt-0.5 text-xs text-secondary-400">
+                                    {item.last_login_at
+                                      ? `כניסה אחרונה: ${new Date(item.last_login_at).toLocaleString('he-IL', {
+                                          dateStyle: 'short',
+                                          timeStyle: 'short',
+                                        })}`
+                                      : 'טרם התחבר'}
+                                  </p>
                                 </div>
                               </div>
                             </TableCell>
