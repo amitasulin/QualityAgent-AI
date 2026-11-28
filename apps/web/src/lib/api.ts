@@ -253,6 +253,12 @@ class ApiClient {
     return response.data;
   }
 
+  /** Overdue and soon-due CAPAs and tasks. */
+  async getNotifications() {
+    const response = await this.client.get('/notifications');
+    return response.data;
+  }
+
   // Products
   async getProducts(params?: Record<string, unknown>) {
     const response = await this.client.get('/products', { params });

@@ -8,6 +8,7 @@ import { Menu, Bell, User, LogOut, Settings, ChevronDown, Moon, Sun } from 'luci
 import { useUIStore, useAuthStore, useNotificationStore } from '@/lib/store';
 import { Button } from '@/components/ui/Button';
 import { GlobalSearch } from './GlobalSearch';
+import { api } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/utils';
 import {
   THEME_EVENT,
@@ -18,6 +19,17 @@ import {
   type ResolvedTheme,
 } from '@/lib/theme';
 
+interface SystemAlert {
+  id: string;
+  kind: string;
+  title: string;
+  subtitle: string;
+  href: string;
+  due_date: string;
+  days: number;
+  severity: 'danger' | 'warning';
+}
+
 export function Header() {
   const router = useRouter();
   const { sidebarOpen, toggleSidebar } = useUIStore();
@@ -26,8 +38,30 @@ export function Header() {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('light');
+  const [systemAlerts, setSystemAlerts] = useState<SystemAlert[]>([]);
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const unreadCount = notifications.filter((n) => !n.read).length + systemAlerts.length;
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const data = await api.getNotifications();
+        if (!cancelled) setSystemAlerts(Array.isArray(data.items) ? data.items : []);
+      } catch {
+        // Notifications are best effort; never disturb the header.
+      }
+    };
+
+    load();
+    const timer = window.setInterval(load, 120000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [user]);
 
   useEffect(() => {
     const sync = () => setResolvedTheme(getResolvedTheme());
@@ -131,7 +165,36 @@ export function Header() {
                       </button>
                     )}
                   </div>
-                  {notifications.length === 0 ? (
+                  {systemAlerts.length > 0 && (
+                    <div className="border-b border-secondary-200">
+                      <p className="px-4 pt-3 pb-1 text-xs font-medium text-secondary-500">
+                        לטיפול
+                      </p>
+                      {systemAlerts.slice(0, 6).map((alert) => (
+                        <Link
+                          key={alert.id}
+                          href={alert.href}
+                          onClick={() => setShowNotifications(false)}
+                          className="block px-4 py-3 hover:bg-secondary-50 border-b border-secondary-100 last:border-0"
+                        >
+                          <p className="text-sm font-medium text-secondary-900">{alert.title}</p>
+                          <p
+                            className={cn(
+                              'mt-1 text-xs',
+                              alert.severity === 'danger' ? 'text-danger-600' : 'text-warning-600'
+                            )}
+                          >
+                            {alert.subtitle} ·{' '}
+                            {alert.days < 0
+                              ? `באיחור ${Math.abs(alert.days)} ימים`
+                              : `בעוד ${alert.days} ימים`}
+                          </p>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
+                  {notifications.length === 0 && systemAlerts.length === 0 ? (
                     <div className="px-4 py-8 text-center text-secondary-500">
                       אין התראות חדשות
                     </div>
