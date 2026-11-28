@@ -625,9 +625,13 @@ export default function SettingsPage() {
                       <Badge variant={integration.status === 'connected' ? 'success' : 'secondary'}>
                         {integration.status === 'connected' ? 'מחובר' : 'לא מחובר'}
                       </Badge>
-                      <Button variant="ghost" size="sm" disabled title="אינטגרציות יופעלו בגרסה הבאה">
-                        {integration.status === 'connected' ? 'נתק' : 'הגדר'}
-                      </Button>
+                      {integration.name.includes('Postgres') ? (
+                        <span className="text-xs text-secondary-400">מובנה</span>
+                      ) : (
+                        <Button variant="ghost" size="sm" disabled title="אינטגרציות יופעלו בגרסה הבאה">
+                          {integration.status === 'connected' ? 'נתק' : 'הגדר'}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 ))}
