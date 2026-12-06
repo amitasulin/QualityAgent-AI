@@ -73,6 +73,10 @@ class Settings(BaseSettings):
     # Public demo login (POST /auth/demo-login). Disable for a locked-down install.
     ALLOW_DEMO_LOGIN: bool = True
 
+    # Load schema + demo data into an empty database (used after a free Render
+    # Postgres expires and is replaced by a fresh one).
+    BOOTSTRAP_DEMO_DATA: bool = False
+
     @field_validator("DATABASE_URL")
     @classmethod
     def _normalize_database_url(cls, value: str) -> str:

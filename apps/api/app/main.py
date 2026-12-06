@@ -11,6 +11,7 @@ from sqlalchemy import text
 
 from app.core.config import settings
 from app.core.audit import AuditMiddleware
+from app.core.bootstrap import bootstrap_if_needed
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.database import close_db, engine, init_db
 from app.core.exceptions import register_exception_handlers
@@ -38,6 +39,11 @@ async def lifespan(app: FastAPI):
             await init_db()
         except Exception as exc:  # noqa: BLE001 - a local DB may not be running yet
             logger.warning("Database is not reachable at startup: %s", exc)
+
+    # A fresh (or expired-and-replaced) Render database has no schema. Load it
+    # in the background so startup and /health stay instant.
+    if settings.BOOTSTRAP_DEMO_DATA:
+        app.state.bootstrap_task = asyncio.create_task(bootstrap_if_needed())
     yield
     # Shutdown
     await close_db()
