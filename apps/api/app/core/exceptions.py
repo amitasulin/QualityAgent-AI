@@ -13,6 +13,10 @@ try:  # asyncpg is the production driver; tolerate its absence in tests.
     DATABASE_CONNECTION_ERRORS = (
         asyncpg.PostgresConnectionError,
         asyncpg.exceptions.InterfaceError,
+        # DNS failures (socket.gaierror) and refused connections arrive as
+        # plain OSError; database timeouts arrive as TimeoutError.
+        OSError,
+        TimeoutError,
     )
 except Exception:  # pragma: no cover - driver always present in production
     DATABASE_CONNECTION_ERRORS = ()
