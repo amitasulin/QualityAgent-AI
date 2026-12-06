@@ -3,7 +3,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError as PydanticValidationError
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, IntegrityError, SQLAlchemyError
 
 from app.core.config import settings
 
@@ -157,6 +157,36 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(SQLAlchemyError)
     async def sqlalchemy_error_handler(request: Request, exc: SQLAlchemyError):
+        message = str(exc).lower()
+        unavailable = isinstance(exc, DBAPIError) and (
+            exc.connection_invalidated
+            or any(
+                word in message
+                for word in (
+                    "connect",
+                    "connection",
+                    "timeout",
+                    "timed out",
+                    "refused",
+                    "closed",
+                    "server closed",
+                )
+            )
+        )
+        if unavailable:
+            # A database outage is a temporary, expected condition, not a bug.
+            # Return 503 so clients retry quietly instead of reporting a 500.
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={
+                    "error": {
+                        "code": "DATABASE_UNAVAILABLE",
+                        "message": "מסד הנתונים אינו זמין כרגע. נסה שוב בעוד דקה.",
+                        "details": {},
+                    }
+                },
+                headers={"Retry-After": "30"},
+            )
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={

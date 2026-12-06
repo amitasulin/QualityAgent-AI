@@ -1,15 +1,18 @@
 """Main FastAPI application"""
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
 from app.core.config import settings
 from app.core.audit import AuditMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
-from app.core.database import init_db, close_db
+from app.core.database import close_db, engine, init_db
 from app.core.exceptions import register_exception_handlers
 from app.api.router import api_router
 
@@ -27,7 +30,14 @@ async def lifespan(app: FastAPI):
             "before exposing this API publicly."
         )
     logger.info("Allowed CORS origins: %s", settings.allowed_origins)
-    await init_db()
+    # Never block startup on the database. A paused or unreachable Postgres must
+    # not stop the process from answering /health: Render would otherwise mark
+    # the service unhealthy and restart it in a loop.
+    if settings.ENVIRONMENT.lower() in ("development", "local"):
+        try:
+            await init_db()
+        except Exception as exc:  # noqa: BLE001 - a local DB may not be running yet
+            logger.warning("Database is not reachable at startup: %s", exc)
     yield
     # Shutdown
     await close_db()
@@ -78,6 +88,26 @@ async def health_check():
         "version": settings.APP_VERSION,
         "environment": settings.ENVIRONMENT,
     }
+
+
+@app.get("/health/ready")
+async def readiness_check():
+    """Liveness stays true even when Postgres is down; readiness tells the truth."""
+    try:
+        async with asyncio.timeout(4):
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+    except Exception:  # noqa: BLE001 - any failure means "not ready"
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "unavailable",
+                "database": "unreachable",
+                "message": "מסד הנתונים אינו זמין כרגע. נסה שוב בעוד דקה.",
+            },
+            headers={"Retry-After": "30"},
+        )
+    return {"status": "ready", "database": "ok"}
 
 
 @app.get("/")
