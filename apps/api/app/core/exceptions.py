@@ -7,6 +7,16 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, SQLAlchemyError
 
 from app.core.config import settings
 
+try:  # asyncpg is the production driver; tolerate its absence in tests.
+    import asyncpg
+
+    DATABASE_CONNECTION_ERRORS = (
+        asyncpg.PostgresConnectionError,
+        asyncpg.exceptions.InterfaceError,
+    )
+except Exception:  # pragma: no cover - driver always present in production
+    DATABASE_CONNECTION_ERRORS = ()
+
 
 class AppException(Exception):
     """Base application exception"""
@@ -102,6 +112,27 @@ class ConflictError(AppException):
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    async def database_unavailable_response() -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "error": {
+                    "code": "DATABASE_UNAVAILABLE",
+                    "message": "מסד הנתונים אינו זמין כרגע. נסה שוב בעוד דקה.",
+                    "details": {},
+                }
+            },
+            headers={"Retry-After": "30"},
+        )
+
+    async def database_unavailable_handler(request: Request, exc: Exception) -> JSONResponse:
+        return await database_unavailable_response()
+
+    # asyncpg raises its own connection errors without wrapping them in
+    # SQLAlchemyError. Treat them as a temporary outage (503), not a crash (500).
+    for exc_type in DATABASE_CONNECTION_ERRORS:
+        app.add_exception_handler(exc_type, database_unavailable_handler)
+
     @app.exception_handler(AppException)
     async def app_exception_handler(request: Request, exc: AppException):
         return JSONResponse(
